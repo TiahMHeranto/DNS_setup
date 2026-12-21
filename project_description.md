@@ -1,6 +1,6 @@
 # Local Domain Setup
 
-Domain Console routes workstation-local development names to services running on IPv4 loopback. Follow the [workstation setup guide](README.md#set-up-the-workstation) to install and run the app.
+TiahM Domain Console routes workstation-local development names to services running on IPv4 loopback. Follow the [workstation setup guide](README.md#set-up-the-workstation) to install and run the app.
 
 ## Architecture
 

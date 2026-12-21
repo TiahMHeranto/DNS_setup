@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Domain Console",
+  title: "TiahM Domain Console",
   description: "Manage local development domains and ports.",
 };
 

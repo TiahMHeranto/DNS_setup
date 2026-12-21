@@ -1,6 +1,6 @@
-# Domain Console
+# TiahM Domain Console
 
-Domain Console maps development hostnames such as `mydns1.test` to services running on this Linux workstation. For example, `http://mydns1.test` can open an app listening on `127.0.0.1:8060`. The dashboard can switch the DNS service on or off and supports adding, editing, deleting, pausing, and resuming individual routes, plus local HTTPS, search, status filters, and sorting.
+TiahM Domain Console maps development hostnames such as `mydns1.test` to services running on this Linux workstation. For example, `http://mydns1.test` can open an app listening on `127.0.0.1:8060`. The dashboard can switch the DNS service on or off and supports adding, editing, deleting, pausing, and resuming individual routes, plus local HTTPS, search, status filters, and sorting.
 
 Host Nginx serves the routes and forwards HTTP and WebSockets to your local apps. A desktop companion opens a fresh sudo prompt for each change to `/etc/hosts` or Nginx. The dashboard and API run in Docker Compose.
 
@@ -60,7 +60,7 @@ docker compose up -d --build --wait
 curl -fsS http://127.0.0.1:8071/api/health
 ```
 
-Open [Domain Console](http://127.0.0.1:8071). The health endpoint should return `{"status":"ok"}`.
+Open [TiahM Domain Console](http://127.0.0.1:8071). The health endpoint should return `{"status":"ok"}`.
 
 ## Turn DNS service on or off
 

@@ -49,7 +49,7 @@ export default function DomainConsole() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
-  const [copyResult, setCopyResult] = useState<{ domain: string; copied: boolean } | null>(null);
+  const [copyResult, setCopyResult] = useState<{ address: string; copied: boolean } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -171,12 +171,12 @@ export default function DomainConsole() {
     await change(`/${mapping.id}`, { method: "DELETE" }, `Deleted ${mapping.domain}.`);
   }
 
-  async function copyDomain(hostname: string) {
+  async function copyAddress(address: string) {
     try {
-      await navigator.clipboard.writeText(hostname);
-      setCopyResult({ domain: hostname, copied: true });
+      await navigator.clipboard.writeText(address);
+      setCopyResult({ address, copied: true });
     } catch {
-      setCopyResult({ domain: hostname, copied: false });
+      setCopyResult({ address, copied: false });
     }
   }
 
@@ -184,7 +184,7 @@ export default function DomainConsole() {
     <>
       <header className="topbar">
         <div className="topbar-inner">
-          <span className="brand"><span className="brand-mark" aria-hidden="true" />Domain Console</span>
+          <span className="brand"><span className="brand-mark" aria-hidden="true" />TiahM Domain Console</span>
           <span className="topbar-detail">proxy routing</span>
         </div>
       </header>
@@ -256,14 +256,14 @@ export default function DomainConsole() {
                       <th scope="row">
                         <div className="domain-name">
                           <span className="hostname">{mapping.domain}</span>
-                          <button className="copy-domain" type="button" title="Copy domain name"
-                            aria-label={`Copy domain name ${mapping.domain}`} onClick={() => copyDomain(mapping.domain)}>
-                            <span className={copyResult?.domain === mapping.domain && copyResult.copied
+                          <button className="copy-domain" type="button" title="Copy domain URL"
+                            aria-label={`Copy domain URL ${address}`} onClick={() => copyAddress(address)}>
+                            <span className={copyResult?.address === address && copyResult.copied
                               ? "copied-icon" : "copy-icon"} aria-hidden="true" />
                           </button>
                         </div>
-                        {copyResult?.domain === mapping.domain && !copyResult.copied && (
-                          <span className="copy-error">Clipboard unavailable. Select the domain name to copy it.</span>
+                        {copyResult?.address === address && !copyResult.copied && (
+                          <span className="copy-error">Clipboard unavailable. Select the URL to copy it.</span>
                         )}
                         {state === "active" ? <a className="address" href={address} target="_blank" rel="noreferrer">{address}</a>
                           : <span className="address">{address}</span>}
@@ -310,7 +310,7 @@ export default function DomainConsole() {
           <footer className="panel-footer">Showing {visible.length} of {all.length} {all.length === 1 ? "domain" : "domains"}</footer>
         </section>
         <span className="sr-only" role="status">
-          {copyResult && (copyResult.copied ? `Copied ${copyResult.domain}.` : `Could not copy ${copyResult.domain}.`)}
+          {copyResult && (copyResult.copied ? `Copied ${copyResult.address}.` : `Could not copy ${copyResult.address}.`)}
         </span>
       </main>
 
