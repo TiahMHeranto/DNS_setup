@@ -8,8 +8,7 @@ WORKDIR /app
 
 # Installation des dépendances (mise en cache Docker tant que requirements.txt ne change pas)
 COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
 # Copie du code de l'application
 COPY ./app ./app

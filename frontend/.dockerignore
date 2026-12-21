@@ -1,2 +1,4 @@
-# Dépendances locales
 node_modules
+.next
+.env*
+*.tsbuildinfo

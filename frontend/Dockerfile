@@ -10,9 +10,6 @@ RUN npm ci
 # Copie du reste du projet
 COPY . .
 
-# Variable publique disponible au moment du build pour appeler FastAPI via Nginx
-ENV NEXT_PUBLIC_API_URL=/api
-
 # Compilation de l'application Next.js
 RUN npm run build
 

@@ -1,0 +1,35 @@
+services:
+  frontend:
+    build: ./frontend
+
+  backend:
+    build: ./backend
+    environment:
+      DNS_SETUP_PORT: "${DNS_SETUP_PORT:-8071}"
+    volumes:
+      - type: bind
+        source: ./.runtime
+        target: /run/dns-setup
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  nginx:
+    build: ./nginx
+    depends_on:
+      frontend:
+        condition: service_started
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DNS_SETUP_PORT:-8071}:80"

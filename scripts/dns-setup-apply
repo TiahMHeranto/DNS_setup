@@ -1,0 +1,4 @@
+#!/bin/bash
+set -euo pipefail
+# The host helper applies domain edits and DNS service changes under sudo.
+exec /usr/bin/python3 -I /usr/local/lib/dns-setup/host_config.py "$@"

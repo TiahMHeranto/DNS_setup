@@ -1,82 +1,151 @@
-"""Main FastAPI application entry point for the chatbot backend."""
+"""FastAPI endpoints for workstation domain mappings."""
 
+import json
 import os
-from typing import Literal
+import socket
+from datetime import datetime
+from uuid import UUID
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
-DEFAULT_ORIGINS: str = "http://localhost:8060,http://localhost:3000"
+from .host_config import mapping_values, normalize
+
+app = FastAPI(title="DNS Setup")
+DASHBOARD_PORT = int(os.getenv("DNS_SETUP_PORT", "8071"))
+DASHBOARD = f"http://127.0.0.1:{DASHBOARD_PORT}"
+ORIGINS = {DASHBOARD, f"http://localhost:{DASHBOARD_PORT}"}
+HOSTS = {origin.removeprefix("http://") for origin in ORIGINS}
+SOCKET = os.getenv("DNS_SETUP_SOCKET", "/run/dns-setup/host.sock")
+CONTROL_SOCKET = os.getenv("DNS_SETUP_CONTROL_SOCKET", "/run/dns-setup/control.sock")
 
 
-def _get_allowed_origins() -> list[str]:
-    """Parse allowed CORS origins from the environment."""
-    raw_origins = os.getenv("ALLOWED_ORIGINS", DEFAULT_ORIGINS)
-    return [
-        origin.strip()
-        for origin in raw_origins.split(",")
-        if origin.strip()
-    ]
+class MappingInput(BaseModel):
+    domain: str = Field(min_length=1, max_length=253)
+    port: int = Field(strict=True, ge=1, le=65535)
+    active: bool = Field(default=True, strict=True)
+    ssl: bool = Field(default=False, strict=True)
 
 
-app = FastAPI(
-    title="Chatbot API",
-    description="Backend API for the Next.js chatbot application.",
-    version="0.1.0",
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_get_allowed_origins(),
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+class MappingEdit(BaseModel):
+    domain: str | None = Field(default=None, min_length=1, max_length=253)
+    port: int | None = Field(default=None, strict=True, ge=1, le=65535)
+    active: bool | None = Field(default=None, strict=True)
+    ssl: bool | None = Field(default=None, strict=True)
 
 
-class HealthResponse(BaseModel):
-    """Schema for the health check response."""
-
-    status: Literal["ok"] = "ok"
-
-
-class ChatMessage(BaseModel):
-    """Schema representing a single message in a conversation."""
-
-    role: Literal["user", "assistant", "system"]
-    content: str = Field(..., min_length=1)
+class Mapping(BaseModel):
+    id: UUID
+    domain: str
+    port: int
+    created_at: datetime
+    active: bool = True
+    ssl: bool = False
 
 
-class ChatRequest(BaseModel):
-    """Schema for an incoming chat request from the frontend."""
-
-    message: str = Field(..., min_length=1, max_length=4000)
-    history: list[ChatMessage] = Field(default_factory=list)
+class ServiceInput(BaseModel):
+    enabled: bool = Field(strict=True)
 
 
-class ChatResponse(BaseModel):
-    """Schema for the chatbot reply returned to the frontend."""
-
-    reply: str
+class ServiceState(ServiceInput):
+    domains: list[Mapping]
 
 
-@app.get("/health", response_model=HealthResponse, tags=["System"])
-async def health_check() -> HealthResponse:
-    """Verify that the backend service is running."""
-    return HealthResponse(status="ok")
+def require_local(request: Request, *, write=False):
+    if request.headers.get("host") not in HOSTS or (
+        write and request.headers.get("origin") not in ORIGINS
+    ):
+        raise HTTPException(403, f"Open the dashboard at {DASHBOARD}.")
 
 
-@app.post("/chat", response_model=ChatResponse, tags=["Chat"])
-async def chat_endpoint(payload: ChatRequest) -> ChatResponse:
-    """Process a user message and return an assistant response.
+def companion_request(path, action, **fields):
+    try:
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(5)
+            connection.connect(path)
+            # The user controls how long the password terminal remains open.
+            if action not in {"list", "service-status"}:
+                connection.settimeout(None)
+            connection.sendall(json.dumps({"action": action, **fields}).encode() + b"\n")
+            with connection.makefile("rb") as stream:
+                result = json.loads(stream.readline())
+    except (OSError, ValueError) as error:
+        raise HTTPException(
+            503, "Cannot reach the host companion. Start it from your desktop session and try again."
+        ) from error
+    if "error" in result:
+        raise HTTPException(409, result["error"])
+    return result
 
-    Args:
-        payload: Incoming user message and optional conversation history.
 
-    Returns:
-        A structured reply from the chatbot.
-    """
-    # Remplacez cette logique par l'appel à votre LLM (OpenAI, Gemini, Ollama...)
-    reply_text = f"Écho du backend : {payload.message}"
-    return ChatResponse(reply=reply_text)
+def service_status():
+    return companion_request(CONTROL_SOCKET, "service-status")
+
+
+def host_request(action, **fields):
+    if not service_status()["enabled"]:
+        raise HTTPException(409, "Turn on the DNS service before updating domains.")
+    return companion_request(SOCKET, action, **fields)["domains"]
+
+
+def validated(domain, port):
+    try:
+        domain, port = normalize(domain, port)
+        if port == DASHBOARD_PORT:
+            raise ValueError(f"Port {port} is reserved for the dashboard.")
+        return domain, port
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+
+
+def get_mapping(domain_id):
+    for item in service_status()["domains"]:
+        if item["id"] == str(domain_id):
+            return item
+    raise HTTPException(404, "Domain not found.")
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/service", response_model=ServiceState)
+def get_service(request: Request):
+    require_local(request)
+    return service_status()
+
+
+@app.put("/service", response_model=ServiceState)
+def set_service(payload: ServiceInput, request: Request):
+    require_local(request, write=True)
+    return companion_request(CONTROL_SOCKET, "set-service", enabled=payload.enabled)
+
+
+@app.get("/domains", response_model=list[Mapping])
+def domains(request: Request):
+    require_local(request)
+    return service_status()["domains"]
+
+
+@app.post("/domains", response_model=list[Mapping], status_code=201)
+def add(payload: MappingInput, request: Request):
+    require_local(request, write=True)
+    domain, port = validated(payload.domain, payload.port)
+    return host_request("add", domain=domain, port=port, active=payload.active, ssl=payload.ssl)
+
+
+@app.patch("/domains/{domain_id}", response_model=list[Mapping])
+def edit(domain_id: UUID, payload: MappingEdit, request: Request):
+    require_local(request, write=True)
+    current = mapping_values(get_mapping(domain_id))
+    updated = {**current, **payload.model_dump(exclude_none=True)}
+    updated["domain"], updated["port"] = validated(updated["domain"], updated["port"])
+    return host_request("edit", id=str(domain_id), previous=current, **updated)
+
+
+@app.delete("/domains/{domain_id}", response_model=list[Mapping])
+def delete(domain_id: UUID, request: Request):
+    require_local(request, write=True)
+    current = get_mapping(domain_id)
+    return host_request("delete", id=str(domain_id), previous=mapping_values(current))
